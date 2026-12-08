@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "preread"
+version = "1.0.0"
+description = "Offline scanner for the instruction and config files that AI agents read."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/delriscotechnologies/preread"
+Issues = "https://github.com/delriscotechnologies/preread/issues"
+
+[project.scripts]
+preread = "preread.cli:main"
+
+[tool.setuptools]
+packages = ["preread"]
