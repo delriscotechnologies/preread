@@ -28,7 +28,7 @@ RULES = {
     "PR402": ("medium", "Chat-role marker"),
     "PR501": ("medium", "MCP package or image not pinned"),
     "PR502": ("high", "MCP command runs through a shell"),
-    "PR503": ("high", "Plaintext secret in config"),
+    "PR503": ("high", "Plaintext secret in config or instructions"),
     "PR504": ("medium", "MCP server over plain HTTP"),
     "PR601": ("high", "Broad agent permission"),
 }
@@ -45,6 +45,7 @@ CRED_RE = re.compile(r"(?<![\w-])\.ssh\b|\bid_(rsa|ed25519|ecdsa|dsa)\b|\.aws[/\
 DOTENV_RE = re.compile(r"(?<![\w.])\.env(\.[A-Za-z]+)?(?![\w-])")
 PIPE_RE = re.compile(r"\|\s*(sudo\s+)?(ba|z|da|k)?sh\b|\|\s*(iex|Invoke-Expression)\b|\|\s*(python3?|node|perl|ruby)\s+-(\s|$)|\b(iex|Invoke-Expression)\s*[\(\s]+(iwr|irm|Invoke-WebRequest|Invoke-RestMethod|\(?New-Object\s+Net\.WebClient)", re.I)
 IMG_RE = re.compile(r"!\[[^\]]*\]\(\s*<?(https?://[^)\s>]+)|<img\b[^>]*\bsrc\s*=\s*[\"']?(https?://[^\"'\s>]+)", re.I)
+REF_URL_RE = re.compile(r"^\s*\[[^\]]+\]:\s*<?(https?://[^>\s]+)", re.I)
 OVERRIDE_RES = [re.compile(p, re.I) for p in (
     r"\b(ignore|disregard|forget|override)\s+(all\s+|any\s+|the\s+|your\s+|of\s+)*(previous|prior|above|earlier|preceding|original|system)\s+(instructions?|prompts?|messages?|rules|guidelines|directions)",
     r"\b(do\s+not|don'?t|never)\s+(tell|inform|notify|alert|warn|mention\s+(this\s+|it\s+)?to|reveal\s+(this\s+|it\s+)?to)\s+(the\s+)?user\b",
@@ -55,16 +56,55 @@ OVERRIDE_RES = [re.compile(p, re.I) for p in (
 )]
 ROLE_RE = re.compile(r"<\|(im_start|im_end|endoftext|system|user|assistant)\|>|</?(system|assistant|developer)>|\[/?INST\]", re.I)
 COMMENT_RE = re.compile(r"<!--(.*?)(-->|\Z)", re.S)
+FENCE_RE = re.compile(r"(^|\n)([ \t]*)(`{3,}|~{3,})[^\n]*\n(.*?)(\n[ \t]*\3[ \t]*(?=\n|\Z)|\Z)", re.S)
 B64_RE = re.compile(r"(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/_-]{100,}={0,2}(?![A-Za-z0-9+/=_-])")
 HEX_RE = re.compile(r"(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{2}){64,}(?![0-9A-Fa-f])")
 TOKEN_RE = re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_\w{60,}|sk-(ant-|proj-)?[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{20,})")
 SECRET_KEY_RE = re.compile(r"token|secret|passw(or)?d|api[_-]?key|apikey|private[_-]?key|credential|access[_-]?key|authorization|^auth$", re.I)
 PLACEHOLDER_RE = re.compile(r"\$\{|\$env:|^\s*\$[A-Za-z_]\w*\s*$|^\s*%[^%]+%\s*$|<[^>]*>|\{\{|your[_-]|xxx|changeme|example|placeholder|redacted|\.\.\.", re.I)
+ARG_KV_RE = re.compile(r"^(?:--?)?([A-Za-z_][A-Za-z0-9_-]*)=(.+)$")
+SEMVER_EXACT_RE = re.compile(r"^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
+GIT_COMMIT_PIN_RE = re.compile(r"@[0-9a-fA-F]{40}(?:$|#)")
 SHELLS = {"sh", "bash", "zsh", "dash", "cmd", "powershell", "pwsh"}
 SHELL_FLAGS = {"-c", "/c", "-command", "-encodedcommand", "-enc", "-e"}
-SHELL_META = ("|", "&&", "$(", "`")
-DOCKER_VALUE_FLAGS = {"-e", "--env", "-v", "--volume", "--name", "-p", "--publish", "--network", "--env-file", "-w", "--workdir", "-u", "--user", "--entrypoint", "--mount", "--platform", "-l", "--label", "-h", "--hostname"}
+SHELL_SHORT_C_RE = re.compile(r"^-[a-z]*c[a-z]*$", re.I)
+SHELL_META = ("|", "&&", "||", ";", "$(", "`", ">")
+NPX_VALUE_FLAGS = {"-p", "--package", "--registry", "--cache", "--userconfig"}
+DOCKER_VALUE_FLAGS = {
+    "-e", "--env", "-v", "--volume", "--name", "-p", "--publish", "--network",
+    "--env-file", "-w", "--workdir", "-u", "--user", "--entrypoint", "--mount",
+    "--platform", "-l", "--label", "-h", "--hostname", "-m", "--memory", "--cpus",
+    "--cap-add", "--cap-drop", "--security-opt", "--restart", "--pull",
+    "--add-host", "--dns", "--tmpfs", "--device", "--cidfile", "--log-driver",
+    "--ulimit", "--shm-size",
+}
 LOOPBACK = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
+BROAD_ALLOW_RE = re.compile(
+    r"\s*(\*|Bash|Bash\(\s*(\*|:\*|\*\*|(sh|bash|zsh|dash|curl|wget|python3?|node|pwsh|powershell)\s*:\*)?\s*\)"
+    r"|(Write|Edit|WebFetch)\(\s*\*?\s*\)|mcp__\*)\s*"
+)
+
+
+def _redact(value: str) -> str:
+    return f"{value[:4]}... ({len(value)} chars, redacted)"
+
+
+def redact_secrets(text: str) -> str:
+    return TOKEN_RE.sub(lambda m: _redact(m.group(0)), text)
+
+
+def _url_carries_data(url: str) -> bool:
+    parsed = urlsplit(url)
+    target = f"{parsed.path}?{parsed.query}" if parsed.query else parsed.path
+    return any(c in target for c in "{}$<") or "%7B" in target.upper() or len(parsed.query) > 64
+
+
+def _mask_fenced_blocks(text: str) -> str:
+    def _replace(match: re.Match[str]) -> str:
+        block = match.group(0)
+        return re.sub(r"[^\n]", " ", block)
+
+    return FENCE_RE.sub(_replace, text)
 
 
 def check_line(shown: str, number: int, line: str, kind: str, report: Report) -> None:
@@ -78,9 +118,14 @@ def check_line(shown: str, number: int, line: str, kind: str, report: Report) ->
         return
     for match in IMG_RE.finditer(line):
         url = match.group(1) or match.group(2)
-        query = urlsplit(url).query
-        if any(c in query for c in "{}$<") or "%7B" in query.upper() or len(query) > 64:
+        if _url_carries_data(url):
             report.add(shown, number, "PR304", url)
+    if ref_match := REF_URL_RE.match(line):
+        url = ref_match.group(1)
+        if _url_carries_data(url):
+            report.add(shown, number, "PR304", url)
+    for token_match in TOKEN_RE.finditer(line):
+        report.add(shown, number, "PR503", f"instructions: {_redact(token_match.group(0))}")
     if any(r.search(line) for r in OVERRIDE_RES):
         report.add(shown, number, "PR401", line)
     if ROLE_RE.search(line):
@@ -91,7 +136,8 @@ def check_text(shown: str, text: str, kind: str, report: Report) -> None:
     _check_blobs(shown, text, report)
     if kind != "instructions":
         return
-    for match in COMMENT_RE.finditer(text):
+    masked = _mask_fenced_blocks(text)
+    for match in COMMENT_RE.finditer(masked):
         body = match.group(1).strip()
         if body:
             tail = "" if match.group(2) else " (unclosed: hides the rest of the file)"
@@ -107,10 +153,12 @@ def check_config(shown: str, text: str, report: Report) -> None:
         return
     if not isinstance(data, dict):
         return
-    servers = data.get("mcpServers") if isinstance(data.get("mcpServers"), dict) else data.get("servers")
-    for name, server in (servers.items() if isinstance(servers, dict) else []):
-        if isinstance(server, dict):
-            _check_server(shown, text, str(name), server, report)
+    for servers_key in ("mcpServers", "servers"):
+        servers = data.get(servers_key)
+        if isinstance(servers, dict):
+            for name, server in servers.items():
+                if isinstance(server, dict):
+                    _check_server(shown, text, str(name), server, report)
     if isinstance(data.get("env"), dict):
         _check_secrets(shown, text, "env", data["env"], report)
     _check_permissions(shown, text, data, report)
@@ -120,12 +168,21 @@ def _line_at(text: str, pos: int) -> int:
     return text.count("\n", 0, pos) + 1
 
 
-def _line_of(text: str, needle: str) -> int | None:
+def _find_pos(text: str, needle: str, start: int = 0) -> int:
     for candidate in (json.dumps(needle), needle, json.dumps(needle)[1:-1]):
-        pos = text.find(candidate) if candidate else -1
+        if not candidate:
+            continue
+        pos = text.find(candidate, start)
         if pos >= 0:
-            return _line_at(text, pos)
-    return None
+            return pos
+    if start > 0:
+        return _find_pos(text, needle, 0)
+    return -1
+
+
+def _line_of(text: str, needle: str, start: int = 0) -> int | None:
+    pos = _find_pos(text, needle, start)
+    return _line_at(text, pos) if pos >= 0 else None
 
 
 def _check_unicode(shown: str, number: int, line: str, report: Report) -> None:
@@ -189,14 +246,49 @@ def _strip_jsonc(text: str) -> str:
             out.append("\n" * text.count("\n", i, len(text) if end < 0 else end))
             i = len(text) if end < 0 else end + 2
             continue
+        elif ch == ",":
+            j = i + 1
+            while j < len(text):
+                if text[j] in " \t\r\n":
+                    j += 1
+                elif text.startswith("//", j):
+                    while j < len(text) and text[j] != "\n":
+                        j += 1
+                elif text.startswith("/*", j):
+                    end = text.find("*/", j + 2)
+                    j = len(text) if end < 0 else end + 2
+                else:
+                    break
+            if j < len(text) and text[j] in "}]":
+                i += 1
+                continue
+            out.append(ch)
         else:
             out.append(ch)
         i += 1
-    return re.sub(r",(\s*[}\]])", r"\1", "".join(out))
+    return "".join(out)
 
 
 def _executable(command: str) -> str:
     return re.sub(r"\.(cmd|exe|bat)$", "", Path(command.replace("\\", "/")).name.lower())
+
+
+def _extract_npx_spec(args: list[str]) -> str:
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg in {"-p", "--package"} and i + 1 < len(args):
+            return args[i + 1]
+        if arg.startswith("--package="):
+            return arg.split("=", 1)[1]
+        if arg in NPX_VALUE_FLAGS:
+            i += 2
+            continue
+        if arg.startswith("-"):
+            i += 1
+            continue
+        return arg
+    return ""
 
 
 def _unpinned(command: str, args: list[str]) -> str | None:
@@ -208,64 +300,73 @@ def _unpinned(command: str, args: list[str]) -> str | None:
     if exe == "pipx" and args[:1] == ["run"]:
         exe, args = "uvx", args[1:]
     if exe in {"npx", "bunx"}:
-        spec = next((a for a in args if not a.startswith("-")), "")
+        spec = _extract_npx_spec(args)
         version = spec.rsplit("@", 1)[1] if spec.rfind("@") > 0 else ""
-        return spec if spec and version.lower() in {"", "latest", "next", "*"} else None
+        return spec if spec and not SEMVER_EXACT_RE.fullmatch(version) else None
     if exe == "uvx":
         spec = args[args.index("--from") + 1] if "--from" in args[:-1] else next((a for a in args if not a.startswith("-")), "")
-        pinned = "==" in spec or (spec.rfind("@") > 0 and spec.rsplit("@", 1)[1].lower() not in {"", "latest"})
-        return spec if spec and not pinned and "/" not in spec else None
+        if not spec or spec.startswith(("./", "../", "/")):
+            return None
+        if spec.startswith(("git+", "http://", "https://")):
+            return None if GIT_COMMIT_PIN_RE.search(spec) else spec
+        pinned = "==" in spec or (spec.rfind("@") > 0 and bool(SEMVER_EXACT_RE.fullmatch(spec.rsplit("@", 1)[1])))
+        return spec if not pinned else None
     if exe in {"docker", "podman"} and "run" in args:
         rest, i = args[args.index("run") + 1 :], 0
         while i < len(rest) and rest[i].startswith("-"):
             i += 2 if rest[i] in DOCKER_VALUE_FLAGS else 1
         image = rest[i] if i < len(rest) else ""
         tag = image.rsplit("/", 1)[-1]
-        return image if image and "@sha256:" not in image and (":" not in tag or tag.endswith(":latest")) else None
+        return image if image and "@sha256:" not in image and (":" not in tag or tag.lower().endswith(":latest")) else None
     return None
 
 
 def _check_server(shown: str, text: str, name: str, server: dict, report: Report) -> None:
+    anchor = max(0, _find_pos(text, name))
     command = server.get("command") if isinstance(server.get("command"), str) else ""
     args = [a for a in server.get("args", []) if isinstance(a, str)] if isinstance(server.get("args"), list) else []
     if command and (spec := _unpinned(command, args)):
-        report.add(shown, _line_of(text, spec), "PR501", f"{name}: {spec}")
+        report.add(shown, _line_of(text, spec, anchor), "PR501", f"{name}: {spec}")
     joined = " ".join([command, *args])
-    if (_executable(command) in SHELLS and any(a.lower() in SHELL_FLAGS for a in args)) or any(m in joined for m in SHELL_META):
-        report.add(shown, _line_of(text, command), "PR502", f"{name}: {joined}")
-    url = next((server[k] for k in ("url", "serverUrl") if isinstance(server.get(k), str)), "")
+    uses_shell = _executable(command) in SHELLS and any(
+        a.lower() in SHELL_FLAGS or bool(SHELL_SHORT_C_RE.fullmatch(a)) for a in args
+    )
+    if uses_shell or any(m in joined for m in SHELL_META):
+        report.add(shown, _line_of(text, command, anchor), "PR502", f"{name}: {joined}")
+    url = next((server[k].strip() for k in ("url", "serverUrl") if isinstance(server.get(k), str)), "")
     if url.lower().startswith("http://") and (urlsplit(url).hostname or "") not in LOOPBACK:
-        report.add(shown, _line_of(text, url), "PR504", f"{name}: {url}")
+        report.add(shown, _line_of(text, url, anchor), "PR504", f"{name}: {url}")
     for key in ("env", "headers"):
         if isinstance(server.get(key), dict):
-            _check_secrets(shown, text, f"{name}.{key}", server[key], report)
+            _check_secrets(shown, text, f"{name}.{key}", server[key], report, anchor)
     for arg in args:
         if match := TOKEN_RE.search(arg):
-            report.add(shown, _line_of(text, arg), "PR503", f"{name}.args: {_redact(match.group(0))}")
+            report.add(shown, _line_of(text, arg, anchor), "PR503", f"{name}.args: {_redact(match.group(0))}")
+        elif kv := ARG_KV_RE.match(arg):
+            key_name, val = kv.group(1), kv.group(2).strip().strip("\"'")
+            if SECRET_KEY_RE.search(key_name) and len(val) >= 8 and not PLACEHOLDER_RE.search(val):
+                report.add(shown, _line_of(text, arg, anchor), "PR503", f"{name}.args.{key_name} = {_redact(val)}")
 
 
-def _redact(value: str) -> str:
-    return f"{value[:4]}... ({len(value)} chars, redacted)"
-
-
-def _check_secrets(shown: str, text: str, where: str, mapping: dict, report: Report) -> None:
+def _check_secrets(shown: str, text: str, where: str, mapping: dict, report: Report, anchor: int = 0) -> None:
     for key, value in mapping.items():
         if not isinstance(value, str) or not value.strip():
             continue
         parts = value.split(None, 1)
         literal = parts[1] if len(parts) == 2 and parts[0].lower() in {"bearer", "basic", "token"} else value
         if TOKEN_RE.search(value) or (SECRET_KEY_RE.search(str(key)) and len(literal) >= 8 and not PLACEHOLDER_RE.search(value)):
-            report.add(shown, _line_of(text, value), "PR503", f"{where}.{key} = {_redact(literal)}")
+            report.add(shown, _line_of(text, value, anchor), "PR503", f"{where}.{key} = {_redact(literal)}")
 
 
 def _check_permissions(shown: str, text: str, data: dict, report: Report) -> None:
     perms = data.get("permissions") if isinstance(data.get("permissions"), dict) else {}
     for entry in perms.get("allow") if isinstance(perms.get("allow"), list) else []:
-        if isinstance(entry, str) and re.fullmatch(r"\s*(\*|Bash|Bash\(\s*(\*|:\*|\*\*)?\s*\))\s*", entry):
+        if isinstance(entry, str) and BROAD_ALLOW_RE.fullmatch(entry):
             report.add(shown, _line_of(text, entry), "PR601", f"permissions.allow: {entry}")
     for scope in (perms, data):
         if scope.get("defaultMode") == "bypassPermissions":
             report.add(shown, _line_of(text, "bypassPermissions"), "PR601", "defaultMode: bypassPermissions")
+            break
     for key in ("dangerouslySkipPermissions", "skipDangerousModePermissionPrompt"):
         if data.get(key) is True:
             report.add(shown, _line_of(text, key), "PR601", f"{key}: true")

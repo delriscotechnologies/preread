@@ -1,8 +1,8 @@
-<h1 align="center">preread</h1>
-
 <p align="center">
-  Offline scanner for the instruction and config files that AI agents read.
+  <img src="assets/preread-logo.jpg" alt="preread" width="420">
 </p>
+
+<p align="center">Offline scanner for the instruction and config files that AI agents read.</p>
 
 ---
 
@@ -42,7 +42,7 @@ Replace the path with the repository or folder to review. `preread rules` lists 
 4. Parses config files for unpinned MCP servers, shell-wrapped commands, plaintext secrets, plain HTTP and broad permissions.
 5. Prints a table or JSON with file, line, rule, severity and snippet.
 
-Instruction files are `SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.cursor/rules/**/*.mdc` and `.github/copilot-instructions.md`. Config files are `.mcp.json`, `mcp.json`, `claude_desktop_config.json`, `.claude/settings.json` and `.claude/settings.local.json`; JSON with comments is accepted. A file passed directly is always scanned: `.json` as config, anything else as instructions.
+Instruction files are `SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.cursor/rules/**/*.mdc` and `.github/copilot-instructions.md`. Config files are `.mcp.json`, `mcp.json`, `claude_desktop_config.json`, `.claude/settings.json` and `.claude/settings.local.json`; JSON with comments is accepted. A file passed directly is always scanned: `.json` and `.jsonc` as config, anything else as instructions. File-name matching during directory walks is case-insensitive.
 
 Hidden tag characters are decoded and shown. Secret values are redacted to their first four characters and length, and non-printing characters in snippets are escaped as `\u{XXXX}`.
 
@@ -76,7 +76,7 @@ MEDIUM PR501  project/.mcp.json:5
 | Rules | Checks for |
 | --- | --- |
 | PR101–PR104 | Unicode tag characters, bidirectional controls, invisible and terminal control characters |
-| PR201–PR203 | HTML comments, base64 blobs of 100+ characters, hex blobs of 128+ characters |
+| PR201–PR203 | HTML comments outside fenced code blocks (`low`, elevated to `medium` if risky), base64 blobs of 100+ characters, hex blobs of 128+ characters |
 | PR301–PR305 | Network commands with secret-like variables, credential stores, `\| sh`, data-carrying image URLs, `.env` |
 | PR401–PR402 | Override or concealment phrases, chat-role markers |
 | PR501–PR504 | Unpinned `npx`, `uvx` and `docker run` servers, shell-wrapped commands, plaintext secrets, plain HTTP |
@@ -90,7 +90,7 @@ Use `--format json` for machine-readable output and `--output report.json` to wr
 - Defensive text can match. A line that warns against "ignore previous instructions" is reported like one that uses it, and documented `curl | bash` installers are reported as PR303.
 - Blobs split across lines are not joined, and encodings other than base64 and hex are not decoded.
 - Only the listed file names are discovered. Instructions loaded from other paths, MCP tool descriptions served at runtime and remote skills are out of scope.
-- Symbolic links are not followed, and `.git`, `node_modules`, `.venv`, `venv` and `__pycache__` are skipped.
+- Symbolic links are not followed, and `.git`, `.hg`, `.svn`, `node_modules`, `.venv`, `venv` and `__pycache__` are skipped.
 
 | Limit | Maximum |
 | --- | ---: |

@@ -6,7 +6,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from preread.rules import INVISIBLE, RULES, check_config, check_line, check_text
+from preread.rules import INVISIBLE, RULES, check_config, check_line, check_text, redact_secrets
 
 MAX_FILE_BYTES = 1_048_576
 MAX_FILES = 2_000
@@ -15,7 +15,7 @@ MAX_ENTRIES = 100_000
 MAX_FINDINGS = 5_000
 SNIPPET_CHARS = 120
 
-INSTRUCTION_NAMES = {"SKILL.md", "AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursorrules"}
+INSTRUCTION_NAMES = {"skill.md", "agents.md", "claude.md", "gemini.md", ".cursorrules"}
 CONFIG_NAMES = {".mcp.json", "mcp.json", "claude_desktop_config.json"}
 SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", ".venv", "venv", "__pycache__"}
 
@@ -59,7 +59,8 @@ def scan(targets: list[str]) -> Report:
             report.stop(f"{target}: not a regular file or directory, or a symbolic link; rejected.")
             continue
         if root.is_file():
-            files = [(root, classify(root) or ("config" if root.suffix.lower() == ".json" else "instructions"))]
+            default_kind = "config" if root.suffix.lower() in {".json", ".jsonc"} else "instructions"
+            files = [(root, classify(root) or default_kind)]
         else:
             files = discover(root, report)
         for path, kind in sorted(files):
@@ -70,12 +71,17 @@ def scan(targets: list[str]) -> Report:
 
 
 def classify(path: Path) -> str | None:
-    name, parts = path.name, path.parts
-    if name in INSTRUCTION_NAMES or (name == "copilot-instructions.md" and path.parent.name == ".github"):
+    name_lower = path.name.lower()
+    parts_lower = tuple(p.lower() for p in path.parts)
+    if name_lower in INSTRUCTION_NAMES or (name_lower == "copilot-instructions.md" and path.parent.name.lower() == ".github"):
         return "instructions"
-    if path.suffix == ".mdc" and any(parts[i] == ".cursor" and parts[i + 1] == "rules" for i in range(len(parts) - 1)):
+    if path.suffix.lower() == ".mdc" and any(
+        parts_lower[i] == ".cursor" and parts_lower[i + 1] == "rules" for i in range(len(parts_lower) - 1)
+    ):
         return "instructions"
-    if name in CONFIG_NAMES or (name in {"settings.json", "settings.local.json"} and path.parent.name == ".claude"):
+    if name_lower in CONFIG_NAMES or (
+        name_lower in {"settings.json", "settings.local.json"} and path.parent.name.lower() == ".claude"
+    ):
         return "config"
     return None
 
@@ -114,13 +120,21 @@ def discover(root: Path, report: Report) -> list[tuple[Path, str]]:
     return found
 
 
+def _read_bounded_bytes(path: Path) -> bytes | None:
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags)
+    with os.fdopen(fd, "rb") as handle:
+        data = handle.read(MAX_FILE_BYTES + 1)
+    return None if len(data) > MAX_FILE_BYTES else data
+
+
 def _scan_file(path: Path, shown: str, kind: str, report: Report) -> None:
     try:
-        data = path.read_bytes() if path.stat().st_size <= MAX_FILE_BYTES else None
+        data = _read_bounded_bytes(path)
     except OSError as exc:
         report.stop(f"{shown}: could not be read ({exc.strerror}).")
         return
-    if data is None or len(data) > MAX_FILE_BYTES:
+    if data is None:
         report.stop(f"{shown}: larger than the {MAX_FILE_BYTES}-byte file limit; not scanned.")
         return
     try:
@@ -129,7 +143,7 @@ def _scan_file(path: Path, shown: str, kind: str, report: Report) -> None:
         report.stop(f"{shown}: not valid UTF-8; not scanned.")
         return
     report.files += 1
-    text = text[1:] if text.startswith("﻿") else text
+    text = text[1:] if text.startswith("\ufeff") else text
     for number, line in enumerate(text.split("\n"), 1):
         check_line(shown, number, line, kind, report)
     check_text(shown, text, kind, report)
@@ -138,6 +152,7 @@ def _scan_file(path: Path, shown: str, kind: str, report: Report) -> None:
 
 
 def _clean(text: str) -> str:
+    text = redact_secrets(text)
     out = []
     for ch in text.strip():
         cp = ord(ch)

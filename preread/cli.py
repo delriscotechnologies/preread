@@ -8,7 +8,15 @@ from pathlib import Path
 from preread import __version__
 from preread.reporting import render_json, render_table
 from preread.rules import RULES
-from preread.scanner import MAX_DEPTH, MAX_FILE_BYTES, MAX_FILES, scan
+from preread.scanner import (
+    MAX_DEPTH,
+    MAX_ENTRIES,
+    MAX_FILE_BYTES,
+    MAX_FILES,
+    MAX_FINDINGS,
+    SNIPPET_CHARS,
+    scan,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -27,7 +35,11 @@ def _print_rules() -> int:
     print(f"{'Rule':<7}{'Severity':<10}Title")
     for rule, (severity, title) in RULES.items():
         print(f"{rule:<7}{severity:<10}{title}")
-    print(f"\nLimits: {MAX_FILE_BYTES} bytes per file, {MAX_FILES} files per target, {MAX_DEPTH} directory levels.")
+    print(
+        f"\nLimits: {MAX_FILE_BYTES} bytes per file, {MAX_FILES} files per target, "
+        f"{MAX_DEPTH} directory levels, {MAX_ENTRIES} directory entries per target, "
+        f"{MAX_FINDINGS} findings, {SNIPPET_CHARS} snippet characters."
+    )
     return 0
 
 
@@ -36,13 +48,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "rules":
         return _print_rules()
     out = Path(args.output) if args.output else None
-    if out and (out.is_dir() or not out.parent.is_dir()):
-        print(f"preread: --output must name a file in an existing directory: {out}", file=sys.stderr)
+    if out and (out.is_symlink() or out.is_dir() or not out.parent.is_dir()):
+        print(f"preread: --output must name a regular file in an existing directory: {out}", file=sys.stderr)
         return 2
     report = scan(args.paths)
     text = (render_json if args.format == "json" else render_table)(report) + "\n"
     if out:
-        out.write_text(text, encoding="utf-8")
+        try:
+            out.write_text(text, encoding="utf-8")
+        except OSError as exc:
+            print(f"preread: could not write --output {out}: {exc.strerror}", file=sys.stderr)
+            return 2
     else:
         sys.stdout.write(text)
     if report.incomplete:
