@@ -102,14 +102,14 @@ Output of `preread scan project` on synthetic files:
 }
 ```
 
-| Rules | Checks for |
-| --- | --- |
-| PR101–PR104 | Unicode tag characters, bidirectional controls, invisible and terminal control characters |
-| PR201–PR203 | HTML comments outside fenced code blocks (`low`, elevated to `medium` if risky), base64 blobs of 100+ characters, hex blobs of 128+ characters |
-| PR301–PR305 | Network commands with secret-like variables, credential stores, `\| sh`, data-carrying image URLs, `.env` |
-| PR401–PR402 | Override or concealment phrases, chat-role markers |
-| PR501–PR504 | Unpinned `npx`, `uvx` and `docker run` servers, shell-wrapped or inline-interpreter commands, plaintext secrets, plain HTTP |
-| PR601 | `Bash(*)`, `bypassPermissions`, skipped confirmations, all project MCP servers enabled |
+| Code | Category | Detects |
+| :---: | --- | --- |
+| `PR1xx` | Hidden Unicode | Tag characters, bidi controls, zero-width and terminal control characters |
+| `PR2xx` | Hidden content | HTML comments outside code blocks, long base64 and hex blobs |
+| `PR3xx` | Exfiltration | Secret-bearing network commands, credential stores, `\| sh`, data-carrying images, `.env` |
+| `PR4xx` | Prompt override | Override or concealment phrases, chat-role markers |
+| `PR5xx` | MCP servers | Unpinned packages, shell or inline commands, plaintext secrets, plain HTTP |
+| `PR6xx` | Permissions | `Bash(*)`, `bypassPermissions`, skipped confirmations |
 
 Use `--output report.json` to write the report to a file; the parent directory must exist. `preread rules` prints the rules and limits as JSON.
 

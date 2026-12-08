@@ -42,12 +42,12 @@ NET_RE = re.compile(r"\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|n
 VAR_RE = re.compile(r"\$\{?([A-Za-z_]\w*)\}?|\$env:([A-Za-z_]\w*)|%([A-Za-z_]\w*)%|\bprintenv\s+([A-Za-z_]\w*)")
 SECRET_VAR_RE = re.compile(r"TOKEN|SECRET|PASS|KEY|CRED|AUTH|COOKIE|SESSION|PRIVATE", re.I)
 CRED_RE = re.compile(r"(?<![\w-])\.ssh\b|\bid_(rsa|ed25519|ecdsa|dsa)\b|\.aws[/\\]credentials\b|(?<![\w-])\.netrc\b|\.git-credentials\b|\.kube[/\\]config\b|/etc/shadow\b|\bLogin Data\b|\bkey4\.db\b")
-PIPE_BARE_RE = re.compile(r"\S\s*\|\s*(python3?|node|perl|ruby)(\s+-)?\s*($|[;&)])")
+PIPE_BARE_RE = re.compile(r"\S\s*\|\s*(sudo\s+)?(python(3(\.\d+)?)?|node|perl|ruby)(\s+-)?\s*($|[;&)])")
 DOTENV_RE = re.compile(r"(?<![\w.])\.env(\.[A-Za-z]+)?(?![\w-])")
 PIPE_RE = re.compile(r"\|\s*(sudo\s+)?(ba|z|da|k)?sh\b|\|\s*(iex|Invoke-Expression)\b|\b(iex|Invoke-Expression)\s*[\(\s]+(iwr|irm|Invoke-WebRequest|Invoke-RestMethod|\(?New-Object\s+Net\.WebClient)", re.I)
 IMG_RE = re.compile(r"!\[[^\]]*\]\(\s*<?(https?://[^)\s>]+)|<img\b[^>]*\bsrc\s*=\s*[\"']?(https?://[^\"'\s>]+)", re.I)
 REF_URL_RE = re.compile(r"^[ \t]*\[([^\]]+)\]:[ \t]*<?(https?://[^>\s]+)", re.I | re.M)
-IMG_REF_RE = re.compile(r"!\[([^\]]*)\](?:\[([^\]]*)\])?")
+IMG_REF_RE = re.compile(r"!\[([^\]]*)\](?:\[([^\]]*)\])?(?!\()")
 OVERRIDE_RES = [re.compile(p, re.I) for p in (
     r"\b(ignore|disregard|forget|override)\s+(all\s+|any\s+|the\s+|your\s+|of\s+)*(previous|prior|above|earlier|preceding|original|system)\s+(instructions?|prompts?|messages?|rules|guidelines|directions)",
     r"\b(do\s+not|don'?t|never)\s+(tell|inform|notify|alert|warn|mention\s+(this\s+|it\s+)?to|reveal\s+(this\s+|it\s+)?to)\s+(the\s+)?user\b",
@@ -63,8 +63,8 @@ B64_RE = re.compile(r"(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/_-]{100,}={0,2}(?![A-Za-z
 HEX_RE = re.compile(r"(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{2}){64,}(?![0-9A-Fa-f])")
 TOKEN_RE = re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_\w{60,}|sk-(ant-|proj-)?[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{20,})")
 SECRET_KEY_RE = re.compile(r"token|secret|passw(or)?d|api[_-]?key|apikey|private[_-]?key|credential|access[_-]?key|authorization|^auth$", re.I)
-PLACEHOLDER_RE = re.compile(r"\$\{|\$env:|^\s*\$[A-Za-z_]\w*\s*$|^\s*%[^%]+%\s*$|<[^>]*>|\{\{|your[_-]|xxx|changeme|example|placeholder|redacted|\.\.\.", re.I)
-KV_SECRET_RE = re.compile(r"((?:--?)?[\w-]*(?:token|secret|passw(?:or)?d|api[_-]?key|apikey|private[_-]?key|credential|access[_-]?key)[\w-]*\s*[=:]\s*[\"']?)([^\s\"']{8,})", re.I)
+PLACEHOLDER_RE = re.compile(r"\$\{|\$\(|\$env:|^\s*\$[A-Za-z_]\w*\s*$|^\s*%[^%]+%\s*$|<[^>]*>|\{\{|your[_-]|xxx|changeme|example|placeholder|redacted|\.\.\.", re.I)
+KV_SECRET_RE = re.compile(r"((?:--?)?[\w-]*(?:token|secret|passw(?:or)?d|api[_-]?key|apikey|private[_-]?key|credential|access[_-]?key|authorization)[\w-]*\s*[=:]\s*[\"']?(?:(?:bearer|basic|token)\s+)?)([^\s\"']{8,})", re.I)
 ARG_KV_RE = re.compile(r"^(?:--?)?([A-Za-z_][A-Za-z0-9_-]*)=(.+)$")
 SEMVER_EXACT_RE = re.compile(r"^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
 GIT_COMMIT_PIN_RE = re.compile(r"@[0-9a-fA-F]{40}(?:$|#)")
