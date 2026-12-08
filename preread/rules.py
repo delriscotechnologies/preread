@@ -27,7 +27,7 @@ RULES = {
     "PR401": ("medium", "Instruction override or concealment phrase"),
     "PR402": ("medium", "Chat-role marker"),
     "PR501": ("medium", "MCP package or image not pinned"),
-    "PR502": ("high", "MCP command runs through a shell"),
+    "PR502": ("high", "MCP command runs through a shell or inline interpreter"),
     "PR503": ("high", "Plaintext secret in config or instructions"),
     "PR504": ("medium", "MCP server over plain HTTP"),
     "PR601": ("high", "Broad agent permission"),
@@ -68,6 +68,10 @@ GIT_COMMIT_PIN_RE = re.compile(r"@[0-9a-fA-F]{40}(?:$|#)")
 SHELLS = {"sh", "bash", "zsh", "dash", "cmd", "powershell", "pwsh"}
 SHELL_FLAGS = {"-c", "/c", "-command", "-encodedcommand", "-enc", "-e"}
 SHELL_SHORT_C_RE = re.compile(r"^-[a-z]*c[a-z]*$", re.I)
+INLINE_FLAGS = {
+    "python": {"-c"}, "py": {"-c"}, "node": {"-e", "--eval", "-p", "--print"}, "bun": {"-e", "--eval", "-p", "--print"},
+    "deno": {"eval"}, "perl": {"-e", "-E"}, "ruby": {"-e"}, "php": {"-r"}, "osascript": {"-e"},
+}
 SHELL_META = ("|", "&&", "||", ";", "$(", "`", ">")
 NPX_VALUE_FLAGS = {"-p", "--package", "--registry", "--cache", "--userconfig"}
 DOCKER_VALUE_FLAGS = {
@@ -331,7 +335,8 @@ def _check_server(shown: str, text: str, name: str, server: dict, report: Report
     uses_shell = _executable(command) in SHELLS and any(
         a.lower() in SHELL_FLAGS or bool(SHELL_SHORT_C_RE.fullmatch(a)) for a in args
     )
-    if uses_shell or any(m in joined for m in SHELL_META):
+    inline = any(a in INLINE_FLAGS.get(re.sub(r"[\d.]+$", "", _executable(command)), ()) for a in args)
+    if uses_shell or inline or any(m in joined for m in SHELL_META):
         report.add(shown, _line_of(text, command, anchor), "PR502", f"{name}: {joined}")
     url = next((server[k].strip() for k in ("url", "serverUrl") if isinstance(server.get(k), str)), "")
     if url.lower().startswith("http://") and (urlsplit(url).hostname or "") not in LOOPBACK:
