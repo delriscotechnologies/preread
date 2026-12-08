@@ -158,7 +158,7 @@ def _clean(text: str) -> str:
         cp = ord(ch)
         if ch == "\t":
             out.append(" ")
-        elif unicodedata.category(ch)[0] == "C" or cp in (0x2028, 0x2029) or cp in INVISIBLE or 0xE0000 <= cp <= 0xE007F:
+        elif unicodedata.category(ch)[0] == "C" or cp in (0x2028, 0x2029) or cp in INVISIBLE:
             out.append(f"\\u{{{cp:04X}}}")
         else:
             out.append(ch)

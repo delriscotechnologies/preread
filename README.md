@@ -38,7 +38,7 @@ Replace the path with the repository or folder to review.
 
 1. Finds agent instruction and config files by name.
 2. Checks every file for hidden Unicode, long encoded blobs and exfiltration patterns.
-3. Checks instruction files for hidden comments, image URLs that can carry data, override phrases and chat-role markers.
+3. Checks instruction files for hidden comments, image URLs that can carry data, override phrases, chat-role markers and plaintext tokens.
 4. Parses config files for unpinned MCP servers, shell-wrapped or inline-interpreter commands, plaintext secrets, plain HTTP and broad permissions.
 5. Prints JSON with a severity summary and each finding's file, line, rule, severity and snippet.
 
