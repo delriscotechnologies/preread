@@ -32,7 +32,7 @@ RULES = {
     "PR504": ("medium", "MCP server over plain HTTP"),
     "PR601": ("high", "Broad agent permission"),
 }
-SEVERITY_ORDER = {"high": 0, "medium": 1, "low": 2}
+SEVERITIES = ("high", "medium", "low")
 
 BIDI = set(range(0x202A, 0x202F)) | set(range(0x2066, 0x206A))
 INVISIBLE = {0x00AD, 0x115F, 0x1160, 0x180E, 0x200B, 0x200C, 0x2060, 0x2061, 0x2062, 0x2063, 0x2064, 0x3164, 0xFEFF, 0xFFA0}
@@ -65,12 +65,13 @@ PLACEHOLDER_RE = re.compile(r"\$\{|\$env:|^\s*\$[A-Za-z_]\w*\s*$|^\s*%[^%]+%\s*$
 ARG_KV_RE = re.compile(r"^(?:--?)?([A-Za-z_][A-Za-z0-9_-]*)=(.+)$")
 SEMVER_EXACT_RE = re.compile(r"^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
 GIT_COMMIT_PIN_RE = re.compile(r"@[0-9a-fA-F]{40}(?:$|#)")
-SHELLS = {"sh", "bash", "zsh", "dash", "cmd", "powershell", "pwsh"}
-SHELL_FLAGS = {"-c", "/c", "-command", "-encodedcommand", "-enc", "-e"}
-SHELL_SHORT_C_RE = re.compile(r"^-[a-z]*c[a-z]*$", re.I)
+POSIX_SHELLS = {"sh", "bash", "zsh", "dash"}
+POSIX_SHORT_C_RE = re.compile(r"^-[a-z]*c[a-z]*$", re.I)
+PS_FLAGS = {"-c", "-command", "-encodedcommand", "-enc", "-ec", "-e"}
 INLINE_FLAGS = {
+    **dict.fromkeys(POSIX_SHELLS, {"-c"}), "cmd": {"/c", "/k"}, "powershell": PS_FLAGS, "pwsh": PS_FLAGS,
     "python": {"-c"}, "py": {"-c"}, "node": {"-e", "--eval", "-p", "--print"}, "bun": {"-e", "--eval", "-p", "--print"},
-    "deno": {"eval"}, "perl": {"-e", "-E"}, "ruby": {"-e"}, "php": {"-r"}, "osascript": {"-e"},
+    "deno": {"eval"}, "perl": {"-e"}, "ruby": {"-e"}, "php": {"-r"}, "osascript": {"-e"},
 }
 SHELL_META = ("|", "&&", "||", ";", "$(", "`", ">")
 NPX_VALUE_FLAGS = {"-p", "--package", "--registry", "--cache", "--userconfig"}
@@ -104,11 +105,7 @@ def _url_carries_data(url: str) -> bool:
 
 
 def _mask_fenced_blocks(text: str) -> str:
-    def _replace(match: re.Match[str]) -> str:
-        block = match.group(0)
-        return re.sub(r"[^\n]", " ", block)
-
-    return FENCE_RE.sub(_replace, text)
+    return FENCE_RE.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
 
 
 def check_line(shown: str, number: int, line: str, kind: str, report: Report) -> None:
@@ -332,11 +329,10 @@ def _check_server(shown: str, text: str, name: str, server: dict, report: Report
     if command and (spec := _unpinned(command, args)):
         report.add(shown, _line_of(text, spec, anchor), "PR501", f"{name}: {spec}")
     joined = " ".join([command, *args])
-    uses_shell = _executable(command) in SHELLS and any(
-        a.lower() in SHELL_FLAGS or bool(SHELL_SHORT_C_RE.fullmatch(a)) for a in args
-    )
-    inline = any(a in INLINE_FLAGS.get(re.sub(r"[\d.]+$", "", _executable(command)), ()) for a in args)
-    if uses_shell or inline or any(m in joined for m in SHELL_META):
+    exe = re.sub(r"[\d.]+$", "", _executable(command))
+    flags = INLINE_FLAGS.get(exe, set())
+    inline = any(a.lower() in flags or (exe in POSIX_SHELLS and POSIX_SHORT_C_RE.fullmatch(a)) for a in args)
+    if inline or any(m in joined for m in SHELL_META):
         report.add(shown, _line_of(text, command, anchor), "PR502", f"{name}: {joined}")
     url = next((server[k].strip() for k in ("url", "serverUrl") if isinstance(server.get(k), str)), "")
     if url.lower().startswith("http://") and (urlsplit(url).hostname or "") not in LOOPBACK:

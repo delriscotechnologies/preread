@@ -4,7 +4,7 @@ import json
 from dataclasses import asdict
 
 from preread import __version__
-from preread.rules import RULES, SEVERITY_ORDER
+from preread.rules import RULES, SEVERITIES
 from preread.scanner import MAX_DEPTH, MAX_ENTRIES, MAX_FILE_BYTES, MAX_FILES, MAX_FINDINGS, SNIPPET_CHARS, Report
 
 LIMITS = {
@@ -17,18 +17,14 @@ LIMITS = {
 }
 
 
-def scan_status(report: Report) -> str:
-    return "incomplete" if report.incomplete else "completed"
-
-
 def render_report(report: Report) -> str:
     return json.dumps({
         "tool": "preread",
         "version": __version__,
-        "status": scan_status(report),
+        "status": "incomplete" if report.incomplete else "completed",
         "targets": report.targets,
         "files_scanned": report.files,
-        "summary": {s: sum(f.severity == s for f in report.findings) for s in SEVERITY_ORDER},
+        "summary": {s: sum(f.severity == s for f in report.findings) for s in SEVERITIES},
         "findings": [asdict(f) for f in report.findings],
         "notes": report.notes,
     }, indent=2, ensure_ascii=True)
