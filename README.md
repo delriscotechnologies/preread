@@ -115,24 +115,10 @@ Use `--output report.json` to write the report to a file; the parent directory m
 
 ## Scope and limits
 
-- Detection is lexical. preread does not understand intent: a finding does not prove malice, and a clean result does not prove a file is safe.
-- Defensive text can match. A line that warns against "ignore previous instructions" is reported like one that uses it, and documented `curl | bash` installers are reported as PR303.
-- Blobs split across lines are not joined, and encodings other than base64 and hex are not decoded.
-- Only the listed file names are discovered. Instructions loaded from other paths, MCP tool descriptions served at runtime and remote skills are out of scope.
-- Symbolic links are not followed, and `.git`, `.hg`, `.svn`, `node_modules`, `.venv`, `venv` and `__pycache__` are skipped.
-
-| Limit | Maximum |
-| --- | ---: |
-| File size | 1,048,576 bytes |
-| Agent files per target | 2,000 |
-| Directory depth | 12 levels |
-| Directory entries per target | 100,000 |
-| Recorded findings | 5,000 |
-| Snippet length | 120 characters |
-
-Files over the size limit or not valid UTF-8 are skipped. Invalid JSON skips the config rules for that file; the text rules still run.
-
-Exit codes: `0` for no findings, `1` for findings, and `2` when a target was rejected or a limit was reached. Exit code `2` takes precedence; the notes say what was skipped.
+- Detection is lexical: a finding does not prove malice, and a clean result does not prove safety. Defensive text can also match.
+- Only the listed file names are scanned. Symbolic links, `.git`, `node_modules` and virtual environments are skipped.
+- Files over 1 MB or not valid UTF-8 are skipped. `preread rules` lists every limit.
+- Exit codes: `0` no findings, `1` findings, `2` target rejected or limit reached.
 
 See [SECURITY.md](SECURITY.md) for security notes.
 
