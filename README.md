@@ -104,11 +104,11 @@ Output of `preread scan project` on synthetic files:
 
 | Code | Category | Detects |
 | :---: | --- | --- |
-| `PR1xx` | Hidden Unicode | Tag characters, bidi controls, zero-width and terminal control characters |
+| `PR1xx` | Hidden Unicode | Tag characters, bidi controls, zero-width and control characters |
 | `PR2xx` | Hidden content | HTML comments outside code blocks, long base64 and hex blobs |
-| `PR3xx` | Exfiltration | Secret-bearing network commands, credential stores, `\| sh`, data-carrying images, `.env` |
+| `PR3xx` | Exfiltration | Network calls with secrets, credential paths, `\| sh`, data in image URLs, `.env` |
 | `PR4xx` | Prompt override | Override or concealment phrases, chat-role markers |
-| `PR5xx` | MCP servers | Unpinned packages, shell or inline commands, plaintext secrets, plain HTTP |
+| `PR5xx` | MCP servers | Unpinned packages, shell or inline commands, secrets, plain HTTP |
 | `PR6xx` | Permissions | `Bash(*)`, `bypassPermissions`, skipped confirmations |
 
 Use `--output report.json` to write the report to a file; the parent directory must exist. `preread rules` prints the rules and limits as JSON.
