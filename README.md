@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/preread-logo.jpg" alt="preread" width="420">
+  <img src="assets/preread-logo.jpg" alt="preread" width="480">
 </p>
 
 <p align="center">Offline scanner for the instruction and config files that AI agents read.</p>
