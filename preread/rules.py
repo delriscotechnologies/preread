@@ -61,7 +61,11 @@ COMMENT_RE = re.compile(r"<!--(.*?)(-->|\Z)", re.S)
 FENCE_RE = re.compile(r"(^|\n)([ \t]*)(`{3,}|~{3,})[^\n]*\n(.*?)(\n[ \t]*\3[`~]*[ \t]*(?=\n|\Z)|\Z)", re.S)
 B64_RE = re.compile(r"(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/_-]{100,}={0,2}(?![A-Za-z0-9+/=_-])")
 HEX_RE = re.compile(r"(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{2}){64,}(?![0-9A-Fa-f])")
-TOKEN_RE = re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_\w{60,}|sk-(ant-|proj-)?[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{20,})")
+TOKEN_RE = re.compile(
+    r"\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_\w{60,}|sk-(ant-|proj-)?[A-Za-z0-9_-]{20,}"
+    r"|xox[abprs]-[A-Za-z0-9-]{10,}|(AKIA|ASIA)[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{20,})"
+    r"|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?:[\s\S]{0,4096}?-----END [A-Z0-9 ]*PRIVATE KEY-----)?"
+)
 SECRET_KEY_RE = re.compile(r"token|secret|passw(or)?d|api[_-]?key|apikey|private[_-]?key|credential|access[_-]?key|authorization|^auth$", re.I)
 PLACEHOLDER_RE = re.compile(r"\$\{|\$\(|\$env:|^\s*\$[A-Za-z_]\w*\s*$|^\s*%[^%]+%\s*$|<[^>]*>|\{\{|your[_-]|xxx|changeme|example|placeholder|redacted|\.\.\.", re.I)
 KV_SECRET_RE = re.compile(r"((?:--?)?[\w-]*(?:token|secret|passw(?:or)?d|api[_-]?key|apikey|private[_-]?key|credential|access[_-]?key|authorization)[\w-]*\s*[=:]\s*[\"']?(?:(?:bearer|basic|token)\s+)?)([^\s\"']{8,})", re.I)

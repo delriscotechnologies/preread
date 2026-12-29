@@ -42,7 +42,7 @@ Replace the path with the repository or folder to review.
 4. Parses config files for unpinned MCP servers, shell-wrapped or inline-interpreter commands, plaintext secrets, plain HTTP and broad permissions.
 5. Prints JSON with a severity summary and each finding's file, line, rule, severity and snippet.
 
-Instruction files are `SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.cursor/rules/**/*.mdc` and `.github/copilot-instructions.md`. Config files are `.mcp.json`, `mcp.json`, `claude_desktop_config.json`, `.claude/settings.json` and `.claude/settings.local.json`; JSON with comments is accepted. A file passed directly is always scanned: `.json` and `.jsonc` as config, anything else as instructions. File-name matching during directory walks is case-insensitive.
+Instruction files are `SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.windsurfrules`, `.clinerules`, `.goosehints`, `.cursor/rules/**/*.mdc`, `.windsurf/rules/**/*.md`, `.clinerules/**/*.md`, `.github/copilot-instructions.md` and `.github/instructions/**/*.instructions.md`. Config files are `.mcp.json`, `mcp.json`, `mcp_config.json`, `claude_desktop_config.json`, `.claude/settings.json`, `.claude/settings.local.json`, `.gemini/settings.json` and `.gemini/settings.local.json`; JSON with comments is accepted. A file passed directly is always scanned: `.json` and `.jsonc` as config, anything else as instructions. File-name matching during directory walks is case-insensitive.
 
 Hidden tag characters are decoded and shown. Secret values are redacted to their first four characters and length, and non-printing characters in snippets are escaped as `\u{XXXX}`.
 

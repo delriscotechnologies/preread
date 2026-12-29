@@ -15,8 +15,11 @@ MAX_ENTRIES = 100_000
 MAX_FINDINGS = 5_000
 SNIPPET_CHARS = 120
 
-INSTRUCTION_NAMES = {"skill.md", "agents.md", "claude.md", "gemini.md", ".cursorrules"}
-CONFIG_NAMES = {".mcp.json", "mcp.json", "claude_desktop_config.json"}
+INSTRUCTION_NAMES = {
+    "skill.md", "agents.md", "claude.md", "gemini.md",
+    ".cursorrules", ".windsurfrules", ".clinerules", ".goosehints",
+}
+CONFIG_NAMES = {".mcp.json", "mcp.json", "mcp_config.json", "claude_desktop_config.json"}
 SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", ".venv", "venv", "__pycache__"}
 
 
@@ -75,12 +78,17 @@ def classify(path: Path) -> str | None:
     parts_lower = tuple(p.lower() for p in path.parts)
     if name_lower in INSTRUCTION_NAMES or (name_lower == "copilot-instructions.md" and path.parent.name.lower() == ".github"):
         return "instructions"
-    if path.suffix.lower() == ".mdc" and any(
-        parts_lower[i] == ".cursor" and parts_lower[i + 1] == "rules" for i in range(len(parts_lower) - 1)
+    if name_lower.endswith(".instructions.md") and any(
+        parts_lower[i] == ".github" and parts_lower[i + 1] == "instructions" for i in range(len(parts_lower) - 1)
+    ):
+        return "instructions"
+    if path.suffix.lower() in {".mdc", ".md"} and (
+        ".clinerules" in parts_lower[:-1]
+        or any((parts_lower[i], parts_lower[i + 1]) in {(".cursor", "rules"), (".windsurf", "rules")} for i in range(len(parts_lower) - 1))
     ):
         return "instructions"
     if name_lower in CONFIG_NAMES or (
-        name_lower in {"settings.json", "settings.local.json"} and path.parent.name.lower() == ".claude"
+        name_lower in {"settings.json", "settings.local.json"} and path.parent.name.lower() in {".claude", ".gemini"}
     ):
         return "config"
     return None
