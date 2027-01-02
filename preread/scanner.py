@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import errno
 import os
 import re
+import stat
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -54,11 +56,19 @@ class Report:
         self.findings.append(Finding(file, line, rule, severity or default, title, _clean(snippet)))
 
 
+def _is_reparse(path: str | Path) -> bool:
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & 0x400)
+
+
 def scan(targets: list[str]) -> Report:
     report = Report(targets)
     for target in targets:
         root = Path(target)
-        if root.is_symlink() or not (root.is_dir() or root.is_file()):
+        if _is_reparse(root) or not (root.is_dir() or root.is_file()):
             report.stop(f"{target}: not a regular file or directory, or a symbolic link; rejected.")
             continue
         if root.is_file():
@@ -109,7 +119,7 @@ def discover(root: Path, report: Report) -> list[tuple[Path, str]]:
             if entries > MAX_ENTRIES:
                 report.stop(f"Directory entry limit of {MAX_ENTRIES} reached under {root}; the walk stopped.")
                 return found
-            if entry.is_symlink():
+            if entry.is_symlink() or _is_reparse(entry.path):
                 links += 1
             elif entry.is_dir(follow_symlinks=False):
                 if entry.name in SKIP_DIRS:
@@ -129,8 +139,17 @@ def discover(root: Path, report: Report) -> list[tuple[Path, str]]:
 
 
 def _read_bounded_bytes(path: Path) -> bytes | None:
+    if _is_reparse(path):
+        raise OSError(errno.ELOOP, "symbolic link or reparse point rejected")
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
     fd = os.open(path, flags)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & 0x400):
+            raise OSError(errno.EINVAL, "not a regular file")
+    except BaseException:
+        os.close(fd)
+        raise
     with os.fdopen(fd, "rb") as handle:
         data = handle.read(MAX_FILE_BYTES + 1)
     return None if len(data) > MAX_FILE_BYTES else data

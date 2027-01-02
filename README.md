@@ -109,7 +109,7 @@ Output of `preread scan project` on synthetic files:
 | `PR3xx` | Exfiltration | Network calls with secrets, credential paths, `\| sh`, data in image URLs, `.env` |
 | `PR4xx` | Prompt override | Override or concealment phrases, chat-role markers |
 | `PR5xx` | MCP servers | Unpinned packages, shell or inline commands, secrets, plain HTTP |
-| `PR6xx` | Permissions | `Bash(*)`, `bypassPermissions`, skipped confirmations |
+| `PR6xx` | Permissions | `Bash(*)`, `bypassPermissions`, skipped confirmations, privileged containers |
 
 Use `--output report.json` to write the report to a file; the parent directory must exist. `preread rules` prints the rules and limits as JSON.
 

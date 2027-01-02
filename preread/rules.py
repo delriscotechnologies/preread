@@ -31,6 +31,7 @@ RULES = {
     "PR503": ("high", "Plaintext secret in config or instructions"),
     "PR504": ("medium", "MCP server over plain HTTP"),
     "PR601": ("high", "Broad agent permission"),
+    "PR602": ("high", "Privileged or host-exposed MCP container"),
 }
 SEVERITIES = ("high", "medium", "low")
 
@@ -137,21 +138,73 @@ def check_line(shown: str, number: int, line: str, kind: str, report: Report) ->
         report.add(shown, number, "PR402", line)
 
 
+LINE_CONT_RE = re.compile(r"(?:[^\n]*?(?:\\|`)[ \t]*\r?\n)+[^\n]*")
+HOST_ROOT_VOL_RE = re.compile(r"^(?:/|[A-Za-z]:\\?):|(?:^|,)(?:source|src)=(?:/|[A-Za-z]:\\?)(?:,|$)", re.I)
+DANGEROUS_SECURITY_OPT_RE = re.compile(r"(?:seccomp|apparmor)[=:]unconfined|label[=:]disable", re.I)
+
+
 def check_text(shown: str, text: str, kind: str, report: Report) -> None:
     _check_blobs(shown, text, report)
+    existing = {(f.line, f.rule) for f in report.findings if f.file == shown}
+    for match in LINE_CONT_RE.finditer(text):
+        start_line = _line_at(text, match.start())
+        end_line = _line_at(text, match.end())
+        collapsed = re.sub(r"(?:\\|`)[ \t]*\r?\n[ \t]*", " ", match.group(0))
+        if (
+            not any((ln, "PR301") in existing for ln in range(start_line, end_line + 1))
+            and NET_RE.search(collapsed)
+            and any(SECRET_VAR_RE.search(next(v for v in m.groups() if v)) for m in VAR_RE.finditer(collapsed))
+        ):
+            report.add(shown, start_line, "PR301", collapsed)
+            existing.add((start_line, "PR301"))
+        if (
+            not any((ln, "PR303") in existing for ln in range(start_line, end_line + 1))
+            and (PIPE_RE.search(collapsed) or PIPE_BARE_RE.search(collapsed))
+        ):
+            report.add(shown, start_line, "PR303", collapsed)
+            existing.add((start_line, "PR303"))
     if kind != "instructions":
         return
+    for r in OVERRIDE_RES:
+        for match in r.finditer(text):
+            if "\n" in match.group(0):
+                line_no = _line_at(text, match.start())
+                if (line_no, "PR401") not in existing:
+                    report.add(shown, line_no, "PR401", match.group(0))
+                    existing.add((line_no, "PR401"))
+    seen_img: set[tuple[int, str]] = set()
+    image_refs = {(m.group(2) or m.group(1)).strip().lower() for m in IMG_REF_RE.finditer(text)}
+    for match in REF_URL_RE.finditer(text):
+        url = match.group(2)
+        if match.group(1).strip().lower() in image_refs and _url_carries_data(url):
+            line_no = _line_at(text, match.start())
+            if (line_no, url) not in seen_img:
+                seen_img.add((line_no, url))
+                report.add(shown, line_no, "PR304", url)
     masked = _mask_fenced_blocks(text)
-    image_refs = {(m.group(2) or m.group(1)).strip().lower() for m in IMG_REF_RE.finditer(masked)}
-    for match in REF_URL_RE.finditer(masked):
-        if match.group(1).strip().lower() in image_refs and _url_carries_data(match.group(2)):
-            report.add(shown, _line_at(text, match.start()), "PR304", match.group(2))
+    comment_lines: set[int] = set()
     for match in COMMENT_RE.finditer(masked):
         body = match.group(1).strip()
         if body:
+            line_no = _line_at(text, match.start())
+            comment_lines.add(line_no)
             tail = "" if match.group(2) else " (unclosed: hides the rest of the file)"
             risky = any(r.search(body) for r in (*OVERRIDE_RES, NET_RE, CRED_RE, PIPE_RE, ROLE_RE))
-            report.add(shown, _line_at(text, match.start()), "PR201", body + tail, "medium" if risky else None)
+            report.add(shown, line_no, "PR201", body + tail, "medium" if risky else None)
+    for fence in FENCE_RE.finditer(text):
+        block = fence.group(4)
+        base_offset = fence.start(4)
+        for match in COMMENT_RE.finditer(block):
+            body = match.group(1).strip()
+            if not body:
+                continue
+            risky = not match.group(2) or any(r.search(body) for r in (*OVERRIDE_RES, NET_RE, CRED_RE, PIPE_RE, ROLE_RE))
+            if risky:
+                line_no = _line_at(text, base_offset + match.start())
+                if line_no not in comment_lines:
+                    comment_lines.add(line_no)
+                    tail = "" if match.group(2) else " (unclosed: hides the rest of the file)"
+                    report.add(shown, line_no, "PR201", body + tail, "medium")
 
 
 def check_config(shown: str, text: str, report: Report) -> None:
@@ -325,12 +378,65 @@ def _unpinned(command: str, args: list[str]) -> list[str]:
     return []
 
 
+def _dangerous_container_flags(command: str, args: list[str]) -> list[tuple[str, str]]:
+    if _executable(command) not in {"docker", "podman"} or "run" not in args:
+        return []
+    rest, i, found = args[args.index("run") + 1 :], 0, []
+    while i < len(rest) and rest[i].startswith("-"):
+        arg = rest[i]
+        low = arg.lower()
+        val = rest[i + 1] if i + 1 < len(rest) else ""
+        if low == "--privileged":
+            found.append((arg, arg))
+            i += 1
+            continue
+        if low in {"--network=host", "--net=host", "--pid=host", "--ipc=host", "--userns=host"}:
+            found.append((arg, arg))
+            i += 1
+            continue
+        if low in {"--network", "--net", "--pid", "--ipc", "--userns"} and val.lower() == "host":
+            found.append((arg, f"{arg} {val}"))
+            i += 2
+            continue
+        if low.startswith("--cap-add=") and low.split("=", 1)[1] in {"all", "sys_admin"}:
+            found.append((arg, arg))
+            i += 1
+            continue
+        if low == "--cap-add" and val.lower() in {"all", "sys_admin"}:
+            found.append((arg, f"{arg} {val}"))
+            i += 2
+            continue
+        if low.startswith("--security-opt=") and DANGEROUS_SECURITY_OPT_RE.search(low.split("=", 1)[1]):
+            found.append((arg, arg))
+            i += 1
+            continue
+        if low == "--security-opt" and DANGEROUS_SECURITY_OPT_RE.search(val):
+            found.append((arg, f"{arg} {val}"))
+            i += 2
+            continue
+        if low.startswith(("-v=", "--volume=", "--mount=")):
+            mount_val = arg.split("=", 1)[1]
+            if "docker.sock" in mount_val.lower() or HOST_ROOT_VOL_RE.search(mount_val):
+                found.append((arg, arg))
+            i += 1
+            continue
+        if low in {"-v", "--volume", "--mount"}:
+            if "docker.sock" in val.lower() or HOST_ROOT_VOL_RE.search(val):
+                found.append((arg, f"{arg} {val}"))
+            i += 2
+            continue
+        i += 2 if arg in DOCKER_VALUE_FLAGS else 1
+    return found
+
+
 def _check_server(shown: str, text: str, name: str, server: dict, report: Report) -> None:
     anchor = max(0, _find_pos(text, name))
     command = server.get("command") if isinstance(server.get("command"), str) else ""
     args = [a for a in server.get("args", []) if isinstance(a, str)] if isinstance(server.get("args"), list) else []
     for spec in _unpinned(command, args) if command else []:
         report.add(shown, _line_of(text, spec, anchor), "PR501", f"{name}: {spec}")
+    for flag_token, flag_desc in _dangerous_container_flags(command, args) if command else []:
+        report.add(shown, _line_of(text, flag_token, anchor), "PR602", f"{name}: {flag_desc}")
     joined = " ".join([command, *args])
     exe = re.sub(r"[\d.]+$", "", _executable(command))
     flags = INLINE_FLAGS.get(exe, set())
